@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>火山岩モード組成・自動仮判定＆同定ツール</title>
+  <style>
+    body { font-family: "Hiragino Sans", "Meiryo", sans-serif; margin: 0; padding: 16px; background: #f4f6f9; color: #333; }
+    h1 { font-size: 1.35rem; margin: 0 0 12px; color: #1a365d; }
+    .container { display: flex; flex-wrap: wrap; gap: 16px; }
+    .panel { background: #fff; padding: 16px; border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
+    .left { flex: 1 1 560px; }
+    .right { flex: 1 1 320px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+    button, select, input[type="file"] { font-size: 0.9rem; padding: 6px 10px; border-radius: 6px; border: 1px solid #cbd5e1; cursor: pointer; }
+    .auto-btn { background: #7c3aed; color: #fff; border: none; font-weight: bold; }
+    .auto-btn:hover { background: #6d28d9; }
+    .auto-all-btn { background: #2563eb; color: #fff; border: none; font-weight: bold; }
+    .auto-all-btn:hover { background: #1d4ed8; }
+    .mineral-btn { color: #fff; border: none; font-weight: bold; opacity: 0.85; transition: 0.15s; }
+    .mineral-btn.active { opacity: 1; outline: 3px solid #1e293b; transform: scale(1.03); }
+    #canvasWrap { position: relative; display: inline-block; max-width: 100%; background: #111; border-radius: 8px; overflow: hidden; }
+    canvas { display: block; max-width: 100%; height: auto; cursor: crosshair; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 0.9rem; }
+    th, td { border: 1px solid #e2e8f0; padding: 6px 8px; text-align: center; }
+    th { background: #f1f5f9; }
+    .result-box { margin-top: 14px; padding: 12px; background: #eff6ff; border-left: 5px solid #2563eb; border-radius: 6px; }
+    .rock-name { font-size: 1.25rem; font-weight: bold; color: #1d4ed8; margin: 4px 0; }
+    .note { font-size: 0.8rem; color: #64748b; margin-top: 8px; line-height: 1.45; }
+  </style>
+</head>
+<body>
+
+<h1>🔬 火山岩 モード組成・自動仮判定＆同定ツール（QAPF法）</h1>
+
+<div class="container">
+  <div class="panel left">
+    <div class="controls">
+      <input type="file" id="fileInput" accept="image/*" multiple>
+      <label>格子サイズ:
+        <select id="gridSize">
+          <option value="5">5 × 5（25点）</option>
+          <option value="6" selected>6 × 6（36点）</option>
+          <option value="8">8 × 8（64点）</option>
+          <option value="10">10 × 10（100点）</option>
+        </select>
+      </label>
+      <button onclick="prevImg()">◀ 前へ</button>
+      <span id="imgCounter">0 / 0</span>
+      <button onclick="nextImg()">次へ ▶</button>
+    </div>
+
+    <div class="controls">
+      <button class="auto-btn" onclick="autoClassifyCurrent()">⚡ この写真を自動仮判定</button>
+      <button class="auto-all-btn" onclick="autoClassifyAll()">⚡ 全写真を一括で自動仮判定</button>
+      <label style="font-size:0.85rem; margin-left:4px;">
+        <input type="checkbox" id="ignoreEdge" checked> 視野の黒いフチ（外側）を除外
+      </label>
+    </div>
+
+    <div class="controls" id="mineralButtons"></div>
+
+    <div id="canvasWrap">
+      <canvas id="canvas" width="600" height="450"></canvas>
+    </div>
+    <p class="note">
+      使い方：①写真をまとめて選択（30枚OK）→ ②「⚡ 全写真を一括で自動仮判定」を押す → ③明らかに違う点だけ、鉱物ボタンを選んでクリック修正！<br>
+      ※同じ点をもう一度クリックするとカウントを取り消せます。
+    </p>
+  </div>
+
+  <div class="panel right">
+    <h2 style="font-size:1.1rem; margin:0 0 8px;">📊 集計結果（全写真の合計）</h2>
+    <table>
+      <thead>
+        <tr><th>鉱物</th><th>カウント</th><th>全体比率(%)</th></tr>
+      </thead>
+      <tbody id="summaryBody"></tbody>
+    </table>
+
+    <div class="result-box">
+      <div><strong>Q・A・P 再計算（合計100%）</strong></div>
+      <div id="qapText" style="margin:6px 0; font-size:0.95rem;">Q: 0% / A: 0% / P: 0%</div>
+      <div>推定される火山岩の名称：</div>
+      <div class="rock-name" id="rockName">データ未入力</div>
+      <div id="rockNote" class="note"></div>
+    </div>
+
+    <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">
+      <button onclick="copyCSV()" style="background:#0f766e; color:#fff; border:none;">📋 CSVをコピー（Excel用）</button>
+      <button onclick="clearCurrent()" style="background:#dc2626; color:#fff; border:none;">この写真をリセット</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const MINERALS = [
+  { id: 'Q', name: '石英 (Q)', color: '#ef4444' },
+  { id: 'A
